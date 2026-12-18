@@ -1,0 +1,83 @@
+name: Add Velora SEO
+on:
+  push:
+    paths:
+      - '.github/workflows/seo.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  seo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inject SEO metadata, demo label, robots and sitemap
+        run: |
+          python3 - <<'PY'
+          import re, html, json, pathlib
+          FILE = 'index.html'
+          URL = 'https://store.velorawebstores.com/'
+          TITLE = 'Store Map Demo - In-Store Wayfinding | Velora Pakistan & USA'
+          DESC = 'Preview a Velora store-map demo: search products, see aisle locations and get in-store directions. Website design for small businesses in Pakistan and the USA.'
+          KEYWORDS = 'store map demo, in-store wayfinding, interactive store map, product locator website, retail website design Pakistan, small business website designer USA, Velora Web Store'
+          IMAGE = 'https://www.velorawebstores.com/media-generation-same-like-this-but-something-m-0-a19e54d0-fc07-4df7-8835-2ff6232388ac.webp'
+          p = pathlib.Path(FILE)
+          s = p.read_text(encoding='utf-8', errors='surrogateescape')
+          s = re.sub(r'<!-- velora-seo:start -->.*?<!-- velora-seo:end -->', '', s, flags=re.S | re.I)
+          s = re.sub(r'<a id=["\']velora-demo-label["\'].*?</a>', '', s, flags=re.S | re.I)
+          s = re.sub(r'<title[^>]*>.*?</title>', '', s, flags=re.S | re.I)
+          def drop_meta(m):
+              t = m.group(0).lower()
+              return '' if re.search(r'(name|property)\s*=\s*["\'](description|keywords|robots|author|og:|twitter:)', t) else m.group(0)
+          s = re.sub(r'<meta[^>]*>', drop_meta, s, flags=re.I)
+          def drop_link(m):
+              return '' if 'canonical' in m.group(0).lower() else m.group(0)
+          s = re.sub(r'<link[^>]*>', drop_link, s, flags=re.I)
+          e = lambda x: html.escape(x, quote=True)
+          ld = {'@context': 'https://schema.org', '@type': 'WebPage', 'name': TITLE, 'description': DESC, 'url': URL, 'inLanguage': ['en-US', 'en-PK'], 'isPartOf': {'@type': 'WebSite', 'name': 'Velora Web Store', 'url': 'https://velorawebstores.com/'}, 'about': 'Demo preview website by Velora Web Store for small businesses in Pakistan and the USA'}
+          lines = [
+            '<!-- velora-seo:start -->',
+            '<title>' + e(TITLE) + '</title>',
+            '<meta name="description" content="' + e(DESC) + '">',
+            '<meta name="keywords" content="' + e(KEYWORDS) + '">',
+            '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">',
+            '<meta name="author" content="Velora Web Store">',
+            '<link rel="canonical" href="' + URL + '">',
+            '<link rel="alternate" hreflang="en-us" href="' + URL + '">',
+            '<link rel="alternate" hreflang="en-pk" href="' + URL + '">',
+            '<link rel="alternate" hreflang="x-default" href="' + URL + '">',
+            '<meta property="og:type" content="website">',
+            '<meta property="og:site_name" content="Velora Web Store">',
+            '<meta property="og:title" content="' + e(TITLE) + '">',
+            '<meta property="og:description" content="' + e(DESC) + '">',
+            '<meta property="og:url" content="' + URL + '">',
+            '<meta property="og:image" content="' + IMAGE + '">',
+            '<meta property="og:image:alt" content="Velora Web Store logo">',
+            '<meta property="og:locale" content="en_US">',
+            '<meta property="og:locale:alternate" content="en_PK">',
+            '<meta name="twitter:card" content="summary_large_image">',
+            '<meta name="twitter:title" content="' + e(TITLE) + '">',
+            '<meta name="twitter:description" content="' + e(DESC) + '">',
+            '<meta name="twitter:image" content="' + IMAGE + '">',
+            '<script type="application/ld+json">' + json.dumps(ld) + '</' + 'script>',
+            '<!-- velora-seo:end -->',
+          ]
+          seo = '\n'.join(lines)
+          s, n = re.subn(r'<head[^>]*>', lambda m: m.group(0) + '\n' + seo, s, count=1, flags=re.I)
+          if n == 0:
+              s = seo + '\n' + s
+          pill = '<a id="velora-demo-label" href="https://velorawebstores.com/" target="_blank" rel="noopener" aria-label="Velora demo preview - visit Velora Web Store" style="position:fixed;left:12px;bottom:12px;z-index:99999;background:#1c1917;color:#fff;padding:8px 12px;border-radius:999px;font:600 12px/1.3 system-ui,sans-serif;text-decoration:none;box-shadow:0 4px 18px rgba(0,0,0,.28);max-width:min(92vw,430px)">Velora demo preview - Get a website like this at <u>velorawebstores.com</u></a>'
+          s, n = re.subn(r'<body[^>]*>', lambda m: m.group(0) + '\n' + pill, s, count=1, flags=re.I)
+          if n == 0:
+              s = s.replace('</html>', pill + '</html>')
+          p.write_text(s, encoding='utf-8', errors='surrogateescape')
+          pathlib.Path('robots.txt').write_text('User-agent: *\nAllow: /\n\nSitemap: ' + URL + 'sitemap.xml\n', encoding='utf-8')
+          pathlib.Path('sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>' + URL + '</loc>\n    <lastmod>2026-12-18</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n', encoding='utf-8')
+          print('SEO injected into', FILE)
+          PY
+      - name: Commit SEO changes
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html robots.txt sitemap.xml
+          git diff --cached --quiet || (git commit -m 'Add SEO metadata, robots.txt and sitemap for Velora demo' && git push)
